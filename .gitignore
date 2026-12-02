@@ -1,0 +1,22 @@
+# Segredos locais (nunca versionar)
+.env
+.env.*
+!.env.example
+
+# Dados locais do Docker (persistência do n8n, Postgres e Redis)
+n8n_data/
+postgres_data/
+redis_data/
+
+# Configuração do ngrok (contém o authtoken, se existir)
+ngrok.yml
+
+# Logs e dependências
+*.log
+node_modules/
+
+# Arquivos gerados pelo sistema operacional e pelo editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

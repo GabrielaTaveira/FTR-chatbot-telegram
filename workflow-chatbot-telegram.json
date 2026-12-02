@@ -1,0 +1,501 @@
+{
+  "name": "chatbot-telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        160,
+        272
+      ],
+      "id": "66cf4c7b-947d-493d-82a2-bcffacf31aaf",
+      "name": "Telegram Trigger",
+      "webhookId": "8736c038-0bf4-4dad-a505-34540bf9e3e8",
+      "alwaysOutputData": false,
+      "credentials": {
+        "telegramApi": {
+          "id": "SR5yGVupGI7iM48j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0fb3f56f-0d27-4ff0-b91c-e0dff7baef1a",
+              "name": "queue",
+              "value": "={{ ($json.message?.text ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "d347f631-f894-4f4a-b27d-ccd1b6afa1a6",
+              "name": "chatId",
+              "value": "={{ $json.message.chat.id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        384,
+        272
+      ],
+      "id": "24f261b8-8982-4817-ad4a-b1adb7ef884a",
+      "name": "Definir queue"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const bruto = String($json.queue ?? '');\n\nconst partes = bruto\n  .normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '')\n  .toLowerCase()\n  .split(',')\n  .map((parte) => parte.trim().replace(/\\s+/g, ' '))\n  .filter((parte) => parte.length > 0);\n\nif (partes.length === 2) partes.push('br');\n\nconst queue = partes.join(',');\n\nreturn { json: { queue, chatId: $json.chatId } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        736,
+        192
+      ],
+      "id": "4a062044-378c-4af5-b705-08b3f1e881c3",
+      "name": "Normalizar queue"
+    },
+    {
+      "parameters": {
+        "url": "https://api.openweathermap.org/data/2.5/weather",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "units",
+              "value": "metric"
+            },
+            {
+              "name": "lang",
+              "value": "pt_br"
+            },
+            {
+              "name": "appid",
+              "value": "={{ $env.OPENWEATHER_API_KEY }}"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.queue }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        224
+      ],
+      "id": "5cc1b1a9-58ab-46bc-a2ed-d8a0865dae59",
+      "name": "Consultar OpenWeather",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a3f9dd1b-e8fc-45c6-bee5-d46d51d9cd9b",
+              "leftValue": "={{ Number($json.cod) === 200 && typeof $json.main?.temp === 'number' && $json.sys?.country === 'BR' && $('Normalizar queue').first().json.queue.split(',').length === 3 && $('Normalizar queue').first().json.queue.split(',')[2] === 'br' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1232,
+        176
+      ],
+      "id": "9fc07b91-7f00-4518-bac7-61ae4290073b",
+      "name": "Validar resposta"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cidade = $json.name;\nconst temperatura = Math.round($json.main.temp);\nconst chatId = $('Normalizar queue').first().json.chatId;\n\nreturn {\n  json: {\n    chatId,\n    cidade,\n    temperatura,\n    mensagem: `🌤️ A temperatura em ${cidade} é de ${temperatura}°C.`\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        16
+      ],
+      "id": "a2bafc41-09a2-4894-817e-ff752833eedc",
+      "name": "Extrair temperatura"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Definir queue').first().json.chatId }}",
+        "text": "❌ Cidade não encontrada. Use o formato Cidade,UF,BR (ex.: São Paulo,SP,BR).",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1504,
+        368
+      ],
+      "id": "18c95d33-63fc-4180-bcb9-eca1d54a81c5",
+      "name": "Enviar erro Telegram",
+      "webhookId": "35d41ff3-ba10-467d-8da1-9945c1a25e17",
+      "credentials": {
+        "telegramApi": {
+          "id": "SR5yGVupGI7iM48j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.mensagem }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2176,
+        368
+      ],
+      "id": "acc8c9b7-5e86-42d1-bbfe-6419e1cfd544",
+      "name": "Enviar sucesso Telegram",
+      "webhookId": "b08b23a3-d0f7-45d7-afe0-380cb0357317",
+      "credentials": {
+        "telegramApi": {
+          "id": "SR5yGVupGI7iM48j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a7391b59-9ae8-4efd-bd03-752cfe6c440e",
+              "leftValue": "={{ String($json.queue ?? '').trim().length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        560,
+        464
+      ],
+      "id": "6159195c-2ded-4f55-a567-69a70f46235d",
+      "name": "Tem texto?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $json;\n\nconst prompt = `Você é um assistente de clima. Escreva UMA dica curta, de até 15 palavras, em português brasileiro, sobre a temperatura abaixo. Não repita números nem o nome da cidade. Responda somente com JSON no formato {\"dica\":\"...\",\"ok\":true}.\n\nTemperatura: ${original.temperatura}°C em ${original.cidade}.`;\n\nreturn [{\n  json: {\n    ...original,\n    geminiBody: {\n      contents: [{ parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.2 }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        -96
+      ],
+      "id": "6fd6df95-8019-4bbe-ac2f-529443bf5f36",
+      "name": "Preparar prompt"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.geminiBody }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        -64
+      ],
+      "id": "078d7c2e-7654-4842-8eef-eb353fa173dc",
+      "name": "Gemini",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7f222d1b-93cf-4953-8485-a7fc36fddbb6",
+              "leftValue": "={{ !!$env.GEMINI_API_KEY }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1600,
+        -64
+      ],
+      "id": "0ec8839e-6f8c-4df8-8774-7c694a6bc63b",
+      "name": "Usar Gemini?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Extrair temperatura').first().json;\nconst base = original.mensagem;\n\ntry {\n  const raw = $json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';\n  const limpo = raw.replace(/```json|```/g, '').trim();\n  const parsed = JSON.parse(limpo);\n\n  const dica = String(parsed.dica ?? '').trim();\n  const dicaValida =\n    parsed.ok === true &&\n    dica.length > 0 &&\n    dica.length <= 120 &&\n    !/\\d/.test(dica);\n\n  if (dicaValida) {\n    return [{ json: { chatId: original.chatId, mensagem: `${base}\\n${dica}` } }];\n  }\n} catch (e) {\n  // cai no fallback abaixo\n}\n\nreturn [{ json: { chatId: original.chatId, mensagem: base } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ],
+      "id": "bee63780-03ca-4b09-8029-833ac3fd347b",
+      "name": "Validar Gemini"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Definir queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir queue": {
+      "main": [
+        [
+          {
+            "node": "Tem texto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar queue": {
+      "main": [
+        [
+          {
+            "node": "Consultar OpenWeather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar OpenWeather": {
+      "main": [
+        [
+          {
+            "node": "Validar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar erro Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar resposta": {
+      "main": [
+        [
+          {
+            "node": "Extrair temperatura",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar erro Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair temperatura": {
+      "main": [
+        [
+          {
+            "node": "Usar Gemini?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem texto?": {
+      "main": [
+        [
+          {
+            "node": "Normalizar queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar erro Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usar Gemini?": {
+      "main": [
+        [
+          {
+            "node": "Preparar prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar sucesso Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Validar Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Gemini": {
+      "main": [
+        [
+          {
+            "node": "Enviar sucesso Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "1847dc93-2d0a-4a81-9cab-d2feb4eeb262",
+  "meta": {
+    "instanceId": "40ace64ecd1968f83b4968a7e1c73a2d23410f4b9ca50107ef4172a512a0ee82"
+  },
+  "nodeGroups": [],
+  "id": "xYmV3waxi7Hmxd1b",
+  "tags": [
+    {
+      "updatedAt": "2026-12-02T07:37:30.199Z",
+      "createdAt": "2026-12-02T07:37:30.199Z",
+      "id": "BZCDAXCh8BXo9qyF",
+      "name": "chatbot-telegram"
+    }
+  ]
+}
